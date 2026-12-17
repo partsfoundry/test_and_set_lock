@@ -1,0 +1,15 @@
+Region: 1 src/lib.rs SpinLock::lock sha256:37a4b50d7a1024cb836edfc0fcd0c26cea236a2320862620cfcf077419c4a075
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 4cba17a..569017c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -152,7 +152,7 @@
+         // Acquire on success pairs with the previous holder's Release store in the guard's drop.
+         while self
+             .locked
+-            .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
++            .compare_exchange_weak(false, true, Ordering::Relaxed, Ordering::Relaxed)
+             .is_err()
+         {
+             while self.locked.load(Ordering::Relaxed) {
