@@ -76,7 +76,7 @@ The loom proof gate replays the recorded patch that weakens the acquire side, an
 ```sh
 patch -p1 --no-backup-if-mismatch < falsifications/interleavings.two_takers_are_exclusive_and_ordered.patch
 RUSTFLAGS="--cfg loom" cargo test --release --lib interleavings::two_takers_are_exclusive_and_ordered -- --exact
-git checkout -- src
+patch -R -p1 --no-backup-if-mismatch < falsifications/interleavings.two_takers_are_exclusive_and_ordered.patch
 ```
 
 ## BUGS
