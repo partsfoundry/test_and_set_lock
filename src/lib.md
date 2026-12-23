@@ -1,7 +1,7 @@
-**A kernel's spinlock**: one flag, taken with an Acquire compare-exchange and released with a
-Release store, and a guard that hands out the data while it holds the flag. A kernel that takes it
-from an interrupt handler wraps it in a type that adds interrupt masking and the lock ranks; this
-crate is only the exclusion and the happens-before edge, written so loom can check both.
+**A test-and-set spinlock**: one flag, taken with an Acquire compare-exchange and released with a
+Release store, and a guard that hands out the data while it holds the flag. Code that takes it
+from an interrupt handler wraps it in a type that adds interrupt masking; this crate is only the
+exclusion and the happens-before edge, written so loom can check both.
 
 The release store is what makes everything a holder wrote visible to the next holder, whose
 Acquire compare-exchange reads it. The loom models below explore two and three contending threads,
@@ -16,7 +16,7 @@ releases it. It is not fair, so a waiter can lose every round. It is not reentra
 `lock` on the thread that holds the lock spins forever, where `std::sync::Mutex` may panic or
 deadlock. It does not poison: a panic while holding drops the guard, which releases the lock and
 leaves the data as the panic left it. Its guard is `Send` when `T` is, which `std`'s is not.
-It does not mask interrupts, which is the caller's business and the reason the kernel wraps it.
+It does not mask interrupts, which is the caller's business.
 
 # What loom checks
 
