@@ -23,8 +23,7 @@ Compared with `std::sync::Mutex`, `Default` and `From<T>` match: they make an un
 rather than a `LockResult`, because the lock does not poison. `Debug` also differs: it prints
 `SpinLock { data: 7 }`, or
 `SpinLock { data: <locked> }` while held, where `std::sync::Mutex` prints
-`Mutex { data: 7, poisoned: false, .. }` or `Mutex { data: "<locked>", poisoned: false, .. }`. The
-lock can hold an unsized `T`.
+`Mutex { data: 7, poisoned: false, .. }`. The lock can hold an unsized `T`.
 
 ## EXAMPLES
 
@@ -144,8 +143,13 @@ Causality violation: Concurrent read and write accesses.
 ```
 
 Its result line carries `1 failed` (`test result: FAILED. 0 passed; 1 failed; 0 ignored; 0
-measured; 4 filtered out; finished in 0.00s`), and its last line is
-`error: test failed, to rerun pass --lib`. A passing loom run prints
+measured; 4 filtered out; finished in 0.00s`), and its last line is:
+
+```text
+error: test failed, to rerun pass `--lib`
+```
+
+A passing loom run prints
 `test interleavings::a_relaxed_release_publishes_nothing - should panic ... ok`; that model passes
 only when loom reports the race.
 
