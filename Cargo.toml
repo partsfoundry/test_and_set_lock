@@ -28,9 +28,9 @@ doc_markdown = "warn"
 
 [dependencies]
 
-# Loom, only under `--cfg loom`, which only a model-checking run sets. Cargo evaluates `cfg(loom)`
-# as false for every real target, so a normal `cargo build`, `cargo test`, `cargo clippy` or
-# `cargo tree` never resolves it and never compiles a line of it. The lockfile still lists loom's
-# tree, which is why a lockfile beside this crate is large. This is tokio's own gating pattern.
+# Loom, only under `--cfg loom`, which only a model-checking run sets. Cargo must resolve loom's
+# tree for an ordinary build, because resolution covers every target table, and a consumer's
+# `Cargo.lock` lists it; only a run that sets `--cfg loom` compiles a line of it. A lockfile beside
+# this crate is large for that reason. This is tokio's own gating pattern.
 [target.'cfg(loom)'.dependencies]
 loom = "0.7"

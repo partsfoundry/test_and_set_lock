@@ -2,7 +2,7 @@
 //! Name: ratified 2026-11-19 (UTC): `test_and_set_lock` is the crate, package and repository name;
 //! it says what the thing is, and crates.io holds no crate of that name. `SpinLock`,
 //! `SpinLockGuard`, both `new`, `lock`, `try_lock` and `force_unlock` keep the spellings
-//! ratified 2026-10-26 (UTC), on #2760.
+//! ratified 2026-10-26 (UTC).
 
 #![cfg_attr(not(test), no_std)]
 
@@ -10,7 +10,7 @@
 // loom's, which record every access, so the model checker replays the lock under every interleaving
 // and every reordering the C11 model permits and fails any two accesses to the data that no
 // happens-before edge orders. Under anything else they are the real ones and this crate is exactly
-// what the kernel compiles. Nothing but a loom model run sets the cfg.
+// what a `no_std` program compiles. Nothing but a loom model run sets the cfg.
 #[cfg(not(loom))]
 use core::cell::UnsafeCell;
 use core::marker::PhantomData;
@@ -49,7 +49,7 @@ use loom::sync::atomic::{AtomicBool, Ordering};
 /// assert!(HITS.try_lock().is_some(), "every guard above was dropped at its statement's end");
 /// ```
 ///
-/// Name: ratified 2026-10-26 (UTC), on #2760.
+/// Name: ratified 2026-10-26 (UTC).
 #[repr(C)]
 pub struct SpinLock<T: ?Sized> {
     locked: AtomicBool,
@@ -66,7 +66,7 @@ unsafe impl<T: ?Sized + Send> Sync for SpinLock<T> {}
 /// The `PhantomData` makes the guard `Sync` only when `T` is, since a shared guard shares the `T`,
 /// and `Send` only when `T` is.
 ///
-/// Name: ratified 2026-10-26 (UTC), on #2760.
+/// Name: ratified 2026-10-26 (UTC).
 #[must_use = "dropping the guard releases the lock at once"]
 pub struct SpinLockGuard<'a, T: ?Sized> {
     lock: &'a SpinLock<T>,
@@ -95,8 +95,8 @@ fn write<T: ?Sized>(cell: &UnsafeCell<T>) -> *mut T {
     p
 }
 
-/// One spin-wait step. Loom needs an explicit yield to know the loop waits on another thread; the
-/// kernel wants the architectural pause hint.
+/// One spin-wait step. Loom needs an explicit yield to know the loop waits on another thread; a
+/// bare-metal target wants the architectural pause hint.
 #[inline(always)]
 fn pause() {
     #[cfg(not(loom))]
@@ -108,10 +108,10 @@ fn pause() {
 impl<T> SpinLock<T> {
     /// An unlocked lock holding `value`.
     ///
-    /// `const` off the loom path so a kernel static can hold one. Loom's atomics and cells have no
-    /// const constructor, which is why this is written twice; the kernel only compiles this one.
+    /// `const` off the loom path so a static can hold one. Loom's atomics and cells have no const
+    /// constructor, which is why this is written twice; a bare-metal build only compiles this one.
     ///
-    /// Name: ratified 2026-10-26 (UTC), on #2760.
+    /// Name: ratified 2026-10-26 (UTC).
     #[cfg(not(loom))]
     pub const fn new(value: T) -> Self {
         Self {
@@ -122,7 +122,7 @@ impl<T> SpinLock<T> {
 
     /// An unlocked lock holding `value`. See the `const` twin above for why there are two.
     ///
-    /// Name: ratified 2026-10-26 (UTC), on #2760.
+    /// Name: ratified 2026-10-26 (UTC).
     #[cfg(loom)]
     pub fn new(value: T) -> Self {
         Self {
@@ -131,10 +131,10 @@ impl<T> SpinLock<T> {
         }
     }
 
-    /// The data, consuming the lock.
+    /// The data, consuming the lock. Returns `T` rather than `LockResult<T>`, because the lock does
+    /// not poison.
     ///
-    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling and meaning
-    /// (`Mutex::into_inner`).
+    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling (`Mutex::into_inner`).
     pub fn into_inner(self) -> T {
         self.data.into_inner()
     }
@@ -146,7 +146,7 @@ impl<T: ?Sized> SpinLock<T> {
     /// The weak compare-exchange may fail spuriously, which the loop absorbs; while the flag is
     /// set it spins on a Relaxed load, so waiters read a shared line rather than fight for it.
     ///
-    /// Name: ratified 2026-10-26 (UTC), on #2760.
+    /// Name: ratified 2026-10-26 (UTC).
     #[inline(always)]
     pub fn lock(&self) -> SpinLockGuard<'_, T> {
         // Acquire on success pairs with the previous holder's Release store in the guard's drop.
@@ -166,7 +166,7 @@ impl<T: ?Sized> SpinLock<T> {
     ///
     /// Strong, not weak: a [`None`] is always a refusal, never a spurious failure.
     ///
-    /// Name: ratified 2026-10-26 (UTC), on #2760.
+    /// Name: ratified 2026-10-26 (UTC).
     #[inline(always)]
     pub fn try_lock(&self) -> Option<SpinLockGuard<'_, T>> {
         self.locked
@@ -184,17 +184,17 @@ impl<T: ?Sized> SpinLock<T> {
     /// For a panic or fault path only. Whatever the holder was doing is half-finished, and if the
     /// holder's guard is still live, two guards can now reach the data at once.
     ///
-    /// Name: ratified 2026-10-26 (UTC), on #2760.
+    /// Name: ratified 2026-10-26 (UTC).
     pub unsafe fn force_unlock(&self) {
         self.unlock(Ordering::Release);
     }
 
-    /// The data, through exclusive access to the lock. No flag is read, because `&mut self` already
-    /// means nobody else holds the lock. Not available under `--cfg loom`, whose cell's `get_mut`
-    /// hands out a tracked pointer rather than a reference.
+    /// The data, through exclusive access to the lock. Returns `&mut T` rather than
+    /// `LockResult<&mut T>`, because the lock does not poison. No flag is read, because `&mut self`
+    /// already means nobody else holds the lock. Not available under `--cfg loom`, whose cell's
+    /// `get_mut` hands out a tracked pointer rather than a reference.
     ///
-    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling and meaning
-    /// (`Mutex::get_mut`).
+    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling (`Mutex::get_mut`).
     #[cfg(not(loom))]
     pub fn get_mut(&mut self) -> &mut T {
         self.data.get_mut()
@@ -228,7 +228,9 @@ impl<T> From<T> for SpinLock<T> {
     }
 }
 
-/// Prints through `try_lock`, so a debug print never spins: a held lock prints `<locked>`.
+/// Prints through `try_lock`, so a debug print never spins: a held lock prints `<locked>`. The
+/// output differs from `std::sync::Mutex`, which names its type `Mutex` and prints its poisoned
+/// flag.
 impl<T: ?Sized + core::fmt::Debug> core::fmt::Debug for SpinLock<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.try_lock() {
@@ -398,8 +400,8 @@ mod interleavings {
     //! The data inside the lock is a loom cell read and written only through the guard, so an
     //! execution in which two guards' accesses go unordered fails the run: that is exclusion and the
     //! happens-before edge in one property. A second cell outside the lock, written before the
-    //! release and read after the next acquire, is the edge the kernel's inter-process communication
-    //! (IPC) rendezvous leans on.
+    //! release and read after the next acquire, is the edge an inter-process communication (IPC)
+    //! rendezvous leans on.
 
     use loom::cell::UnsafeCell;
     use loom::sync::Arc;
