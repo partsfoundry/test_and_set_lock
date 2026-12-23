@@ -11,6 +11,37 @@ Contributors may use any tools they like. Whether to say which is up to the auth
 neither requires nor forbids it.
 
 
+## Running the checks locally
+
+Install the tools the checks use (`rustup` components `rustfmt`, `clippy` and `rust-docs` come with
+the toolchain, and `cargo install cargo-deny cargo-machete typos-cli` adds the dependency and
+spelling checks), and add the three bare-metal targets with the `rustup target add` command in
+`README.md`. Run these before opening a pull request:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+for t in x86_64-unknown-none aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf; do
+  cargo clippy --target "$t" --lib -- -D warnings
+done
+RUSTDOCFLAGS="-D rustdoc::broken_intra_doc_links -D rustdoc::invalid_html_tags" cargo doc --no-deps
+typos --config _typos.toml .
+cargo deny --config deny.toml --all-features check advisories bans licenses sources
+cargo machete
+RUSTFLAGS="--cfg loom" cargo test --release --lib
+```
+
+Run the falsification patch replay with the commands in `README.md`. The shared workflows also run
+the bare-metal builds, coverage, mutation, Miri and the proof gate.
+
+## Git hooks
+
+`.githooks/` carries optional git hooks: enable them with `git config core.hooksPath .githooks`.
+`commit-msg` requires a `Co-Authored-By:` trailer on every commit, and `pre-commit`,
+`pre-merge-commit` and `pre-push` refuse a commit or push in a lane worktree whose pull request
+names another lane owner (they do nothing when the worktree has no `lane.owner`). Contributors
+outside the maintainers' lanes may leave them off.
+
 ## What the gates will ask of a change
 
 - The crate stays `no_std`-friendly, dual licensed `MIT OR Apache-2.0`, and free of vocabulary
