@@ -9,12 +9,31 @@ and one of them runs this crate's own lock with the release store turned Relaxed
 when loom reports the race. No fairness: a waiter can lose every round, as with any test-and-set
 lock.
 
+# Example
+
+Two threads take one lock in a static. `new` is `const`, so a static can hold one:
+
+```rust
+use test_and_set_lock::SpinLock;
+
+static HITS: SpinLock<u32> = SpinLock::new(0);
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let other = std::thread::spawn(|| *HITS.lock() += 1);
+    *HITS.lock() += 1;
+    other.join().map_err(|_| "the worker panicked")?;
+    assert_eq!(*HITS.lock(), 2);
+    Ok(())
+}
+```
+
 # What it is, and what it is not
 
 It is a test-and-set spinlock: `lock` spins until it holds the flag, and the guard's drop
 releases it. It is not fair, so a waiter can lose every round. It is not reentrant: a second
-`lock` on the thread that holds the lock spins forever, where `std::sync::Mutex` may panic or
-deadlock. It does not poison: a panic while holding drops the guard, which releases the lock and
+`lock` on the thread that holds the lock spins forever, where
+[`std::sync::Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html) may panic or deadlock.
+It does not poison: a panic while holding drops the guard, which releases the lock and
 leaves the data as the panic left it. Its guard is `Send` when `T` is, which `std`'s is not.
 It does not mask interrupts, which is the caller's business.
 

@@ -26,8 +26,10 @@ use loom::sync::atomic::{AtomicBool, Ordering};
 /// A spinlock holding a `T`. [`lock`](Self::lock) spins until it holds the flag;
 /// [`try_lock`](Self::try_lock) tries once.
 ///
-/// `T` may be unsized, as for `std::sync::Mutex`: a `&SpinLock<[u32; 3]>` coerces to a
-/// `&SpinLock<[u32]>`, and only `new` and `into_inner` need the size.
+/// `T` may be unsized, as for
+/// [`std::sync::Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html): a
+/// `&SpinLock<[u32; 3]>` coerces to a `&SpinLock<[u32]>`, and only `new` and `into_inner` need the
+/// size.
 ///
 /// `repr(C)` keeps the flag at offset 0 and the data after it. That layout is an implementation
 /// choice, made so an inlined `lock` need not build an offset past a large `T`; it is not part of
@@ -42,11 +44,14 @@ use loom::sync::atomic::{AtomicBool, Ordering};
 ///
 /// static HITS: SpinLock<u32> = SpinLock::new(0);
 ///
-/// let other = std::thread::spawn(|| *HITS.lock() += 1);
-/// *HITS.lock() += 1;
-/// other.join().unwrap();
-/// assert_eq!(*HITS.lock(), 2);
-/// assert!(HITS.try_lock().is_some(), "every guard above was dropped at its statement's end");
+/// fn main() -> Result<(), Box<dyn std::error::Error>> {
+///     let other = std::thread::spawn(|| *HITS.lock() += 1);
+///     *HITS.lock() += 1;
+///     other.join().map_err(|_| "the worker panicked")?;
+///     assert_eq!(*HITS.lock(), 2);
+///     assert!(HITS.try_lock().is_some(), "every guard above was dropped at its statement's end");
+///     Ok(())
+/// }
 /// ```
 ///
 /// Name: ratified 2026-10-26 (UTC).
@@ -63,8 +68,21 @@ unsafe impl<T: ?Sized + Send> Sync for SpinLock<T> {}
 
 /// The lock, held. Dropping it releases the lock with a Release store.
 ///
-/// The `PhantomData` makes the guard `Sync` only when `T` is, since a shared guard shares the `T`,
+/// The [`PhantomData`] makes the guard `Sync` only when `T` is, since a shared guard shares the `T`,
 /// and `Send` only when `T` is.
+///
+/// # Examples
+///
+/// ```
+/// use test_and_set_lock::SpinLock;
+///
+/// let lock = SpinLock::new(0);
+/// {
+///     let mut guard = lock.lock();
+///     *guard += 1;
+/// } // the guard's `Drop` releases the lock
+/// assert_eq!(*lock.lock(), 1);
+/// ```
 ///
 /// Name: ratified 2026-10-26 (UTC).
 #[must_use = "dropping the guard releases the lock at once"]
@@ -111,6 +129,15 @@ impl<T> SpinLock<T> {
     /// `const` off the loom path so a static can hold one. Loom's atomics and cells have no const
     /// constructor, which is why this is written twice; a bare-metal build only compiles this one.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(7);
+    /// assert_eq!(*lock.lock(), 7);
+    /// ```
+    ///
     /// Name: ratified 2026-10-26 (UTC).
     #[cfg(not(loom))]
     pub const fn new(value: T) -> Self {
@@ -122,6 +149,15 @@ impl<T> SpinLock<T> {
 
     /// An unlocked lock holding `value`. See the `const` twin above for why there are two.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(7);
+    /// assert_eq!(*lock.lock(), 7);
+    /// ```
+    ///
     /// Name: ratified 2026-10-26 (UTC).
     #[cfg(loom)]
     pub fn new(value: T) -> Self {
@@ -131,10 +167,21 @@ impl<T> SpinLock<T> {
         }
     }
 
-    /// The data, consuming the lock. Returns `T` rather than `LockResult<T>`, because the lock does
-    /// not poison.
+    /// The data, consuming the lock. Returns `T` rather than
+    /// [`LockResult<T>`](https://doc.rust-lang.org/std/sync/type.LockResult.html), because the lock
+    /// does not poison.
     ///
-    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling (`Mutex::into_inner`).
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(5);
+    /// assert_eq!(lock.into_inner(), 5);
+    /// ```
+    ///
+    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling
+    /// ([`Mutex::into_inner`](https://doc.rust-lang.org/std/sync/struct.Mutex.html#method.into_inner)).
     pub fn into_inner(self) -> T {
         self.data.into_inner()
     }
@@ -145,6 +192,16 @@ impl<T: ?Sized> SpinLock<T> {
     ///
     /// The weak compare-exchange may fail spuriously, which the loop absorbs; while the flag is
     /// set it spins on a Relaxed load, so waiters read a shared line rather than fight for it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(0);
+    /// *lock.lock() += 1;
+    /// assert_eq!(*lock.lock(), 1);
+    /// ```
     ///
     /// Name: ratified 2026-10-26 (UTC).
     #[inline(always)]
@@ -166,6 +223,21 @@ impl<T: ?Sized> SpinLock<T> {
     ///
     /// Strong, not weak: a [`None`] is always a refusal, never a spurious failure.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(7);
+    /// let Some(guard) = lock.try_lock() else {
+    ///     unreachable!("the lock is free");
+    /// };
+    /// assert_eq!(*guard, 7);
+    /// assert!(lock.try_lock().is_none(), "a held lock refuses try_lock");
+    /// drop(guard);
+    /// assert!(lock.try_lock().is_some());
+    /// ```
+    ///
     /// Name: ratified 2026-10-26 (UTC).
     #[inline(always)]
     pub fn try_lock(&self) -> Option<SpinLockGuard<'_, T>> {
@@ -184,17 +256,44 @@ impl<T: ?Sized> SpinLock<T> {
     /// For a panic or fault path only. Whatever the holder was doing is half-finished, and if the
     /// holder's guard is still live, two guards can now reach the data at once.
     ///
+    /// # Examples
+    ///
+    /// Release a lock whose guard will never drop:
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let lock = SpinLock::new(1);
+    /// core::mem::forget(lock.lock());
+    /// // SAFETY: the one guard was forgotten and nothing else holds the lock, so one release
+    /// // restores it.
+    /// unsafe { lock.force_unlock(); }
+    /// assert_eq!(*lock.lock(), 1);
+    /// ```
+    ///
     /// Name: ratified 2026-10-26 (UTC).
     pub unsafe fn force_unlock(&self) {
         self.unlock(Ordering::Release);
     }
 
     /// The data, through exclusive access to the lock. Returns `&mut T` rather than
-    /// `LockResult<&mut T>`, because the lock does not poison. No flag is read, because `&mut self`
-    /// already means nobody else holds the lock. Not available under `--cfg loom`, whose cell's
-    /// `get_mut` hands out a tracked pointer rather than a reference.
+    /// [`LockResult<&mut T>`](https://doc.rust-lang.org/std/sync/type.LockResult.html), because the
+    /// lock does not poison. No flag is read, because `&mut self` already means nobody else holds
+    /// the lock. Not available under `--cfg loom`, whose cell's `get_mut` hands out a tracked
+    /// pointer rather than a reference.
     ///
-    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling (`Mutex::get_mut`).
+    /// # Examples
+    ///
+    /// ```
+    /// use test_and_set_lock::SpinLock;
+    ///
+    /// let mut lock = SpinLock::new(5);
+    /// *lock.get_mut() = 6;
+    /// assert_eq!(lock.into_inner(), 6);
+    /// ```
+    ///
+    /// Name: ratified 2026-11-20 (UTC), in the standard library's spelling
+    /// ([`Mutex::get_mut`](https://doc.rust-lang.org/std/sync/struct.Mutex.html#method.get_mut)).
     #[cfg(not(loom))]
     pub fn get_mut(&mut self) -> &mut T {
         self.data.get_mut()
@@ -229,8 +328,9 @@ impl<T> From<T> for SpinLock<T> {
 }
 
 /// Prints through `try_lock`, so a debug print never spins: a held lock prints `<locked>`. The
-/// output differs from `std::sync::Mutex`, which names its type `Mutex` and prints its poisoned
-/// flag.
+/// output differs from
+/// [`std::sync::Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html), which names its type
+/// `Mutex` and prints its poisoned flag.
 impl<T: ?Sized + core::fmt::Debug> core::fmt::Debug for SpinLock<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self.try_lock() {
