@@ -6,9 +6,18 @@ rust-version = "1.88"
 description = "A no_std test-and-set spinlock whose mutual exclusion and release-to-acquire ordering are checked under the loom model checker"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/partsfoundry/test_and_set_lock"
+documentation = "https://docs.rs/test_and_set_lock"
 readme = "README.md"
 keywords = ["no-std", "spinlock", "mutex", "loom"]
 categories = ["no-std", "embedded", "concurrency"]
+include = [
+    "/src/**",
+    "/falsifications/**",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
+]
 publish = false     # `false` until the release that publishes; that release deletes the line
 
 [lints.rust]
