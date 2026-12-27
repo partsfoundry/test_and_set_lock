@@ -18,11 +18,14 @@ takes the lock from an interrupt handler wraps it in a type that does. Its guard
 is, which the standard library's is not.
 
 `SpinLock::new` is `const`, so a static can hold one. `lock` spins and `try_lock` tries once.
-Compared with `std::sync::Mutex`, `Default` and `From<T>` match: they make an unlocked lock holding
-`T::default()` or `T`. `get_mut` and `into_inner` differ in their return types: `&mut T` and `T`
-rather than a `LockResult`, because the lock does not poison. `Debug` also differs: it prints
-`SpinLock { data: 7 }`, or
-`SpinLock { data: <locked> }` while held, where `std::sync::Mutex` prints
+Compared with
+[`std::sync::Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html), `Default` and `From<T>`
+match: they make an unlocked lock holding `T::default()` or `T`. `get_mut` and `into_inner` differ in
+their return types: `&mut T` and `T` rather than a
+[`LockResult`](https://doc.rust-lang.org/std/sync/type.LockResult.html), because the lock does not
+poison. `Debug` also differs: it prints `SpinLock { data: 7 }`, or
+`SpinLock { data: <locked> }` while held, where
+[`std::sync::Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html) prints
 `Mutex { data: 7, poisoned: false, .. }`. The lock can hold an unsized `T`.
 
 ## EXAMPLES
@@ -40,11 +43,12 @@ use test_and_set_lock::SpinLock;
 
 static HITS: SpinLock<u32> = SpinLock::new(0);
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let other = std::thread::spawn(|| *HITS.lock() += 1);
     *HITS.lock() += 1;
-    other.join().unwrap();
+    other.join().map_err(|_| "the worker panicked")?;
     assert_eq!(*HITS.lock(), 2);
+    Ok(())
 }
 ```
 
@@ -103,7 +107,7 @@ rustup target add x86_64-unknown-none aarch64-unknown-none-softfloat riscv64imac
 ```
 
 ```sh
-cargo test                                            # the host tests and the doc-test
+cargo test                                            # the host tests and the doc-tests
 cargo build --lib --target x86_64-unknown-none
 cargo build --lib --target aarch64-unknown-none-softfloat
 cargo build --lib --target riscv64imac-unknown-none-elf
